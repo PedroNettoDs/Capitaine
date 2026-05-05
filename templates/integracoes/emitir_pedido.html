@@ -1,0 +1,153 @@
+{% extends 'base.html' %}
+
+{% block title %}Emitir NF-e — Pedido {{ pedido.order_id }}{% endblock %}
+{% block page_title %}Emitir NF-e{% endblock %}
+{% block nav_pedidos %}nav__item--active{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Emitir NF-e</h1>
+    <p class="page-sub">Pedido <span class="mono">{{ pedido.order_id }}</span> — {{ pedido.get_marketplace_display }}</p>
+  </div>
+</div>
+
+<div style="max-width:560px">
+  <div class="panel" style="margin-bottom:16px">
+    <header class="panel__head">
+      <h2 class="panel__title">Dados do Pedido</h2>
+      <span class="pill pill--{% if pedido.marketplace == 'ml' %}info{% else %}warn{% endif %}">
+        {% if pedido.marketplace == "ml" %}Mercado Livre{% else %}Shopee{% endif %}
+      </span>
+    </header>
+    <div class="modal__ctx" style="margin:16px;border-radius:var(--r-sm)">
+      <div class="modal__ctx-row" style="margin-bottom:8px">
+        <span class="muted" style="width:110px">Comprador</span>
+        <strong>{{ pedido.comprador_nome|default:"—" }}</strong>
+      </div>
+      <div class="modal__ctx-row" style="margin-bottom:8px">
+        <span class="muted" style="width:110px">Valor total</span>
+        <span class="mono">R$ {{ pedido.valor_total }}</span>
+      </div>
+      <div class="modal__ctx-row" style="margin-bottom:8px">
+        <span class="muted" style="width:110px">Data</span>
+        <span>{{ pedido.data_pedido|date:"d/m/Y H:i" }}</span>
+      </div>
+      {% for item in pedido.itens %}
+        <div class="modal__ctx-row">
+          <span class="muted" style="width:110px">{% if forloop.first %}Item(ns){% endif %}</span>
+          <span>{{ item.nome }} × {{ item.quantidade }} — R$ {{ item.preco_unitario }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel">
+    <header class="panel__head">
+      <div>
+        <h2 class="panel__title">Nova NF-e</h2>
+        <p class="panel__sub">Modelo 55 · Simples Nacional</p>
+      </div>
+    </header>
+
+    <div class="modal__body">
+      {% if not produto_sugerido %}
+        <div class="alert alert--warn">
+          Nenhum produto do catálogo foi identificado automaticamente para este pedido.
+          Selecione um produto manualmente ou
+          <a href="/admin/produtos/produto/add/" style="color:var(--c-primary);font-weight:600">cadastre um novo →</a>
+        </div>
+      {% endif %}
+
+      <form method="post" id="form-emitir">
+        {% csrf_token %}
+
+        <div class="field">
+          <label for="id_produto">Produto (catálogo fiscal)</label>
+          <select name="produto" id="id_produto" required onchange="atualizarTotais()">
+            <option value="">— Selecione —</option>
+            {% for p in produtos %}
+              <option value="{{ p.id }}"
+                data-preco="{{ p.preco }}"
+                data-ncm="{{ p.ncm }}"
+                data-cfop="{{ p.cfop }}"
+                {% if produto_sugerido and p.id == produto_sugerido.id %}selected{% endif %}>
+                {{ p.nome }} — R$ {{ p.preco }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="id_quantidade">Quantidade</label>
+            <input type="number" name="quantidade" id="id_quantidade"
+                   value="{{ qtd_sugerida }}" min="1" step="0.01" required
+                   onchange="atualizarTotais()">
+          </div>
+          <div class="field">
+            <label>CFOP</label>
+            <input id="id_cfop" value="—" readonly class="readonly">
+          </div>
+          <div class="field">
+            <label>NCM</label>
+            <input id="id_ncm" value="—" readonly class="readonly">
+          </div>
+        </div>
+
+        <div class="modal__totais" id="totais" style="display:none">
+          <div class="modal__total-row">
+            <span class="muted">Valor unitário</span>
+            <span class="mono" id="tot_unit">—</span>
+          </div>
+          <div class="modal__total-row">
+            <span class="muted">Quantidade</span>
+            <span class="mono" id="tot_qtd">—</span>
+          </div>
+          <div class="modal__total-row modal__total-row--big">
+            <span>Total NF-e</span>
+            <span class="mono" id="tot_total">—</span>
+          </div>
+        </div>
+
+        <div class="modal__actions">
+          <a href="{% url 'integracoes:dashboard' %}" class="btn btn--ghost">Cancelar</a>
+          <button type="submit" class="btn btn--primary" id="btn-emitir">
+            <span>＋</span> Emitir NF-e
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+function fmt(v) { return "R$ " + v.toFixed(2).replace(".", ","); }
+
+function atualizarTotais() {
+  const sel = document.getElementById("id_produto");
+  const opt = sel.options[sel.selectedIndex];
+  const qtd = parseFloat(document.getElementById("id_quantidade").value) || 0;
+  if (!opt.value) {
+    document.getElementById("totais").style.display = "none";
+    return;
+  }
+  const preco = parseFloat(opt.dataset.preco) || 0;
+  document.getElementById("id_cfop").value = opt.dataset.cfop;
+  document.getElementById("id_ncm").value = opt.dataset.ncm;
+  document.getElementById("tot_unit").textContent = fmt(preco);
+  document.getElementById("tot_qtd").textContent = qtd;
+  document.getElementById("tot_total").textContent = fmt(preco * qtd);
+  document.getElementById("totais").style.display = "block";
+}
+
+// Preencher na carga se houver produto sugerido
+window.addEventListener("DOMContentLoaded", atualizarTotais);
+
+document.getElementById("form-emitir").addEventListener("submit", function() {
+  const btn = document.getElementById("btn-emitir");
+  btn.textContent = "Emitindo…";
+  btn.disabled = true;
+});
+</script>
+{% endblock %}

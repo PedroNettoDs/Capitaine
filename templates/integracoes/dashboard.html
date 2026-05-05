@@ -1,0 +1,178 @@
+{% extends 'base.html' %}
+
+{% block title %}Pedidos — Capitaine{% endblock %}
+{% block page_title %}Pedidos{% endblock %}
+{% block nav_pedidos %}nav__item--active{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Pedidos</h1>
+    <p class="page-sub">
+      Importados do Mercado Livre e Shopee.
+      {% if aguardando_nfe %}
+        <strong>{{ aguardando_nfe }} aguardando NF-e.</strong>
+      {% endif %}
+    </p>
+  </div>
+
+  <!-- Botão Sincronizar -->
+  <form method="post" action="{% url 'integracoes:sincronizar' %}" style="display:flex;gap:8px;align-items:center">
+    {% csrf_token %}
+    <button type="submit" class="btn btn--ghost" id="btn-sync">
+      <span>↻</span> Sincronizar
+    </button>
+    <button type="button" onclick="abrirModalEmitir()" class="btn btn--primary">
+      <span>＋</span> Emitir NF-e avulsa
+    </button>
+  </form>
+</div>
+
+<!-- Status dos marketplaces -->
+<div class="metrics" style="grid-template-columns:repeat(2,1fr);margin-bottom:20px">
+
+  <div class="metric">
+    <div class="metric__label">Mercado Livre</div>
+    {% if ml_cred and ml_cred.ativo %}
+      <div class="metric__valor" style="font-size:18px;color:var(--c-ok)">Conectado</div>
+      <div class="metric__row">
+        <span class="metric__sub">User ID: {{ ml_cred.ml_user_id }}</span>
+        <a href="{% url 'integracoes:ml_connect' %}" class="btn btn--mini btn--ghost">Reconectar</a>
+      </div>
+      {% if ml_cred.ultimo_sync %}
+        <div class="metric__sub" style="margin-top:6px">Sync: {{ ml_cred.ultimo_sync|date:"d/m H:i" }}</div>
+      {% endif %}
+    {% else %}
+      <div class="metric__valor" style="font-size:18px;color:var(--c-text-mute)">Desconectado</div>
+      <div class="metric__row" style="margin-top:8px">
+        <a href="{% url 'integracoes:ml_connect' %}" class="btn btn--mini btn--primary">Conectar →</a>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="metric">
+    <div class="metric__label">Shopee</div>
+    {% if shopee_cred and shopee_cred.ativo %}
+      <div class="metric__valor" style="font-size:18px;color:var(--c-ok)">Conectada</div>
+      <div class="metric__row">
+        <span class="metric__sub">Shop ID: {{ shopee_cred.shop_id }}</span>
+        <a href="{% url 'integracoes:shopee_connect' %}" class="btn btn--mini btn--ghost">Reconectar</a>
+      </div>
+      {% if shopee_cred.ultimo_sync %}
+        <div class="metric__sub" style="margin-top:6px">Sync: {{ shopee_cred.ultimo_sync|date:"d/m H:i" }}</div>
+      {% endif %}
+    {% else %}
+      <div class="metric__valor" style="font-size:18px;color:var(--c-text-mute)">Desconectada</div>
+      <div class="metric__row" style="margin-top:8px">
+        <a href="{% url 'integracoes:shopee_connect' %}" class="btn btn--mini btn--primary">Conectar →</a>
+      </div>
+    {% endif %}
+  </div>
+
+</div>
+
+<!-- Tabela de pedidos -->
+<div class="panel">
+  <header class="panel__head">
+    <div>
+      <h2 class="panel__title">Pedidos recentes</h2>
+      <p class="panel__sub">Últimos 100 importados</p>
+    </div>
+    <div class="seg" id="filtro-seg">
+      <button class="seg__item seg__item--active" onclick="filtrar('todos', this)">Todos</button>
+      <button class="seg__item" onclick="filtrar('aguardando', this)">
+        Aguardando NF-e
+        {% if aguardando_nfe %}<span class="seg__count">{{ aguardando_nfe }}</span>{% endif %}
+      </button>
+      <button class="seg__item" onclick="filtrar('ml', this)">Mercado Livre</button>
+      <button class="seg__item" onclick="filtrar('shopee', this)">Shopee</button>
+    </div>
+  </header>
+
+  {% if not pedidos %}
+    <div style="padding:40px;text-align:center;color:var(--c-text-mute)">
+      Nenhum pedido importado. Conecte um marketplace e clique em <strong>Sincronizar</strong>.
+    </div>
+  {% else %}
+    <div class="table">
+      <div class="table__head" style="grid-template-columns:1fr 2fr 1.2fr 0.8fr 1fr 0.8fr">
+        <div>Pedido</div>
+        <div>Produto</div>
+        <div>Comprador</div>
+        <div class="ta-r">Valor</div>
+        <div>Status</div>
+        <div class="ta-r">Ação</div>
+      </div>
+
+      {% for pedido in pedidos %}
+        <div class="table__row"
+          style="grid-template-columns:1fr 2fr 1.2fr 0.8fr 1fr 0.8fr"
+          data-mp="{{ pedido.marketplace }}"
+          data-status="{{ pedido.status }}">
+
+          <div class="cell-pedido">
+            <div class="mp-tag mp-tag--{{ pedido.marketplace }}">
+              {% if pedido.marketplace == "ml" %}ML{% else %}SH{% endif %}
+            </div>
+            <div>
+              <div class="cell-pedido__id">{{ pedido.order_id }}</div>
+              <div class="cell-pedido__uf">{{ pedido.data_pedido|date:"d/m H:i" }}</div>
+            </div>
+          </div>
+
+          <div class="cell-produto">{{ pedido.primeiro_item_nome }}</div>
+          <div>{{ pedido.comprador_nome|default:"—" }}</div>
+          <div class="ta-r mono">R$ {{ pedido.valor_total }}</div>
+
+          <div>
+            {% if pedido.status == "novo" %}
+              <span class="pill pill--warn">Aguardando NF-e</span>
+            {% elif pedido.status == "nfe_emitida" %}
+              <span class="pill pill--ok">NF-e emitida</span>
+            {% else %}
+              <span class="pill pill--muted">{{ pedido.get_status_display }}</span>
+            {% endif %}
+          </div>
+
+          <div class="ta-r">
+            {% if pedido.aguardando_nfe %}
+              <a href="{% url 'integracoes:emitir_nfe_pedido' pedido.pk %}" class="btn btn--mini btn--accent">
+                Emitir NF-e
+              </a>
+            {% elif pedido.nota_fiscal %}
+              <a href="/admin/fiscal/notafiscal/{{ pedido.nota_fiscal.pk }}/change/" class="btn btn--mini btn--ghost">
+                NF-e {{ pedido.nota_fiscal.numero|stringformat:"06d" }}
+              </a>
+            {% else %}
+              <span class="muted" style="font-size:12px">—</span>
+            {% endif %}
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+</div>
+
+<script>
+function filtrar(tipo, btn) {
+  document.querySelectorAll('.seg__item').forEach(b => b.classList.remove('seg__item--active'));
+  btn.classList.add('seg__item--active');
+
+  document.querySelectorAll('.table__row[data-mp]').forEach(row => {
+    const mp = row.dataset.mp;
+    const st = row.dataset.status;
+    let visivel = true;
+    if (tipo === 'aguardando') visivel = (st === 'novo');
+    else if (tipo === 'ml') visivel = (mp === 'ml');
+    else if (tipo === 'shopee') visivel = (mp === 'shopee');
+    row.style.display = visivel ? '' : 'none';
+  });
+}
+
+document.querySelector('#btn-sync')?.closest('form').addEventListener('submit', function() {
+  const btn = document.getElementById('btn-sync');
+  btn.disabled = true;
+  btn.textContent = '↻ Sincronizando…';
+});
+</script>
+{% endblock %}

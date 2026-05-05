@@ -1,0 +1,132 @@
+{% extends 'base.html' %}
+
+{% block title %}Inutilizar numeração — Capitaine{% endblock %}
+{% block page_title %}Inutilizar numeração{% endblock %}
+{% block nav_nfe %}nav__item--active{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Inutilizar numeração</h1>
+    <p class="page-sub">Use quando um número de NF-e foi "queimado" sem ter sido transmitido (gap na sequência). Necessário para fechamento contábil.</p>
+  </div>
+  <a href="{% url 'fiscal:lista' %}" class="btn btn--ghost">← Voltar</a>
+</div>
+
+<div style="display:grid;grid-template-columns:560px 1fr;gap:24px;align-items:start;max-width:1100px">
+
+  <div class="panel">
+    <header class="panel__head">
+      <div>
+        <h2 class="panel__title">Nova inutilização</h2>
+        <p class="panel__sub">Evento SEFAZ — não pode ser desfeito</p>
+      </div>
+    </header>
+
+    <div class="modal__body">
+      {% if not config %}
+        <div class="alert alert--warn">
+          Configuração fiscal não encontrada.
+          <a href="/admin/fiscal/configfiscal/add/" style="color:var(--c-primary);font-weight:600">Cadastrar →</a>
+        </div>
+      {% else %}
+        <form method="post">
+          {% csrf_token %}
+
+          <div class="field-row">
+            <div class="field">
+              <label for="id_modelo">Modelo</label>
+              <select name="modelo" id="id_modelo">
+                <option value="55">55 (NF-e)</option>
+                <option value="65">65 (NFC-e)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="id_serie">Série</label>
+              <input type="number" name="serie" id="id_serie" value="{{ config.serie_nfe }}" min="0" required>
+            </div>
+            <div class="field">
+              <label for="id_ano">Ano (AA)</label>
+              <input type="number" name="ano" id="id_ano" value="{{ ano_atual }}" min="0" max="99" required>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="id_num_ini">Número inicial</label>
+              <input type="number" name="numero_inicial" id="id_num_ini" min="1" required>
+            </div>
+            <div class="field">
+              <label for="id_num_fim">Número final</label>
+              <input type="number" name="numero_final" id="id_num_fim" min="1" required>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="id_just">Justificativa <span class="muted" style="font-weight:400">(15-255 caracteres)</span></label>
+            <textarea name="justificativa" id="id_just" rows="4" required minlength="15" maxlength="255"
+                      placeholder="Ex.: Erro de digitação na emissão — números não foram transmitidos"></textarea>
+            <div class="muted" style="font-size:11px;margin-top:4px">
+              <span id="just_count">0</span>/255 — mínimo 15 caracteres (exigência SEFAZ).
+            </div>
+          </div>
+
+          <div class="modal__actions">
+            <button type="submit" class="btn btn--primary"
+                    style="background:var(--c-warn);border-color:var(--c-warn)">
+              Confirmar inutilização
+            </button>
+          </div>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <div>
+    <div style="font-size:12px;color:var(--c-text-mute);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;font-weight:600">
+      Histórico recente
+    </div>
+    {% if not historico %}
+      <div class="panel" style="padding:24px;text-align:center;color:var(--c-text-mute);font-size:13px">
+        Nenhuma inutilização registrada.
+      </div>
+    {% else %}
+      <div class="panel" style="padding:0">
+        {% for r in historico %}
+          <div style="padding:12px 16px;border-bottom:1px solid var(--c-border);font-size:13px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <div class="mono" style="font-weight:600">
+                Série {{ r.serie }} · {{ r.numero_inicial|stringformat:"06d" }}–{{ r.numero_final|stringformat:"06d" }}
+              </div>
+              {% if r.status == "homologada" %}
+                <span class="pill pill--ok">Homologada</span>
+              {% elif r.status == "rejeitada" %}
+                <span class="pill pill--danger">Rejeitada</span>
+              {% else %}
+                <span class="pill pill--muted">Pendente</span>
+              {% endif %}
+            </div>
+            <div class="muted" style="font-size:11px;margin-top:4px">
+              {{ r.data_criacao|date:"d/m/Y H:i" }}
+              {% if r.protocolo %} · prot. {{ r.protocolo }}{% endif %}
+            </div>
+            <div style="margin-top:6px;color:var(--c-text-mute);font-size:12px">
+              {{ r.justificativa|truncatechars:120 }}
+            </div>
+            {% if r.status == "rejeitada" and r.mensagem %}
+              <div style="margin-top:4px;color:var(--c-danger);font-size:11px">✕ {{ r.mensagem }}</div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+
+</div>
+
+<script>
+  document.getElementById('id_just')?.addEventListener('input', e => {
+    document.getElementById('just_count').textContent = e.target.value.length;
+  });
+</script>
+{% endblock %}

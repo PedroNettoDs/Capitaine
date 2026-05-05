@@ -1,0 +1,380 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Produtos — Capitaine{% endblock %}
+{% block page_title %}Produtos{% endblock %}
+{% block nav_produtos %}nav__item--active{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Produtos</h1>
+    <p class="page-sub">
+      {{ catalogo.count }} no catálogo ·
+      {{ total_ml }} no Mercado Livre ·
+      {{ total_shopee }} na Shopee
+    </p>
+  </div>
+  <button class="btn btn--primary" onclick="abrirModal()">
+    <span>＋</span> Cadastrar produto
+  </button>
+</div>
+
+<!-- Abas -->
+<div class="seg" style="margin-bottom:20px">
+  <a href="?aba=catalogo"
+     class="seg__item {% if aba == 'catalogo' %}seg__item--active{% endif %}">
+    Catálogo manual
+    <span class="seg__count" style="background:var(--c-primary)">{{ catalogo.count }}</span>
+  </a>
+  <a href="?aba=ml"
+     class="seg__item {% if aba == 'ml' %}seg__item--active{% endif %}">
+    <span class="mp-tag mp-tag--ml" style="width:20px;height:20px;font-size:9px">ML</span>
+    Mercado Livre
+    {% if total_ml %}<span class="seg__count">{{ total_ml }}</span>{% endif %}
+  </a>
+  <a href="?aba=shopee"
+     class="seg__item {% if aba == 'shopee' %}seg__item--active{% endif %}">
+    <span class="mp-tag mp-tag--shopee" style="width:20px;height:20px;font-size:9px">SH</span>
+    Shopee
+    {% if total_shopee %}<span class="seg__count">{{ total_shopee }}</span>{% endif %}
+  </a>
+</div>
+
+{% if aba == 'catalogo' %}
+  <!-- ===== ABA: CATÁLOGO MANUAL ===== -->
+  {% if not catalogo %}
+    <div class="panel" style="padding:40px;text-align:center;color:var(--c-text-mute)">
+      <div style="font-size:32px;margin-bottom:12px;opacity:.4">◍</div>
+      Nenhum produto cadastrado ainda.
+      <br><br>
+      <button class="btn btn--primary" onclick="abrirModal()">＋ Cadastrar primeiro produto</button>
+    </div>
+  {% else %}
+    <div class="panel">
+      <div class="table">
+        <div class="table__head" style="grid-template-columns:2.5fr 1fr 0.8fr 0.8fr 0.8fr 1fr">
+          <div>Nome</div>
+          <div>SKU Externo</div>
+          <div>NCM</div>
+          <div>CFOP</div>
+          <div class="ta-r">Preço</div>
+          <div class="ta-r">Ações</div>
+        </div>
+
+        {% for p in catalogo %}
+          <div class="table__row" style="grid-template-columns:2.5fr 1fr 0.8fr 0.8fr 0.8fr 1fr">
+            <div style="font-weight:500">{{ p.nome }}</div>
+            <div class="mono muted" style="font-size:12px">{{ p.sku_externo|default:"—" }}</div>
+            <div class="mono" style="font-size:12px">{{ p.ncm }}</div>
+            <div class="mono" style="font-size:12px">{{ p.cfop }}</div>
+            <div class="ta-r mono" style="font-weight:600;color:var(--c-primary)">
+              R$ {{ p.preco }}
+            </div>
+            <div class="ta-r">
+              <button class="btn btn--mini btn--ghost"
+                onclick="abrirModalEditar({{ p.id }}, '{{ p.nome|escapejs }}', '{{ p.sku_externo|escapejs }}', '{{ p.ncm }}', '{{ p.cfop }}', '{{ p.csosn_icms }}', '{{ p.preco }}', '{{ p.descricao|escapejs }}')">
+                Editar
+              </button>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+{% elif aba == 'ml' %}
+  <!-- ===== ABA: MERCADO LIVRE ===== -->
+  <div class="panel">
+    <header class="panel__head">
+      <div>
+        <h2 class="panel__title">Produtos vistos em pedidos do Mercado Livre</h2>
+        <p class="panel__sub">Agregados a partir dos pedidos importados. "No catálogo" indica produto já mapeado.</p>
+      </div>
+    </header>
+
+    {% if not itens_ml %}
+      <div style="padding:40px;text-align:center;color:var(--c-text-mute)">
+        Nenhum pedido do Mercado Livre importado ainda.
+        <a href="{% url 'integracoes:dashboard' %}" style="color:var(--c-primary);font-weight:600">Ir para Pedidos →</a>
+      </div>
+    {% else %}
+      <div class="table">
+        <div class="table__head" style="grid-template-columns:2.5fr 1fr 0.7fr 0.7fr 1.2fr">
+          <div>Nome do produto</div>
+          <div>SKU</div>
+          <div class="ta-r">Pedidos</div>
+          <div class="ta-r">Qtd total</div>
+          <div>No catálogo</div>
+        </div>
+
+        {% for item in itens_ml %}
+          <div class="table__row" style="grid-template-columns:2.5fr 1fr 0.7fr 0.7fr 1.2fr">
+            <div style="font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ item.nome }}</div>
+            <div class="mono muted" style="font-size:12px">{{ item.sku|default:"—" }}</div>
+            <div class="ta-r mono">{{ item.pedidos }}</div>
+            <div class="ta-r mono">{{ item.quantidade_total }}</div>
+            <div>
+              {% if item.produto_catalogo %}
+                <span class="pill pill--ok" title="{{ item.produto_catalogo.nome }}">
+                  ✓ {{ item.produto_catalogo.nome|truncatechars:24 }}
+                </span>
+              {% else %}
+                <button class="pill pill--muted"
+                  style="border:none;cursor:pointer;background:var(--c-bg);color:var(--c-text-mute)"
+                  onclick="abrirModal('{{ item.nome|escapejs }}', '{{ item.sku|escapejs }}')">
+                  + Mapear
+                </button>
+              {% endif %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+
+{% elif aba == 'shopee' %}
+  <!-- ===== ABA: SHOPEE ===== -->
+  <div class="panel">
+    <header class="panel__head">
+      <div>
+        <h2 class="panel__title">Produtos vistos em pedidos da Shopee</h2>
+        <p class="panel__sub">Agregados a partir dos pedidos importados. "No catálogo" indica produto já mapeado.</p>
+      </div>
+    </header>
+
+    {% if not itens_shopee %}
+      <div style="padding:40px;text-align:center;color:var(--c-text-mute)">
+        Nenhum pedido da Shopee importado ainda.
+        <a href="{% url 'integracoes:dashboard' %}" style="color:var(--c-primary);font-weight:600">Ir para Pedidos →</a>
+      </div>
+    {% else %}
+      <div class="table">
+        <div class="table__head" style="grid-template-columns:2.5fr 1fr 0.7fr 0.7fr 1.2fr">
+          <div>Nome do produto</div>
+          <div>SKU</div>
+          <div class="ta-r">Pedidos</div>
+          <div class="ta-r">Qtd total</div>
+          <div>No catálogo</div>
+        </div>
+
+        {% for item in itens_shopee %}
+          <div class="table__row" style="grid-template-columns:2.5fr 1fr 0.7fr 0.7fr 1.2fr">
+            <div style="font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ item.nome }}</div>
+            <div class="mono muted" style="font-size:12px">{{ item.sku|default:"—" }}</div>
+            <div class="ta-r mono">{{ item.pedidos }}</div>
+            <div class="ta-r mono">{{ item.quantidade_total }}</div>
+            <div>
+              {% if item.produto_catalogo %}
+                <span class="pill pill--ok" title="{{ item.produto_catalogo.nome }}">
+                  ✓ {{ item.produto_catalogo.nome|truncatechars:24 }}
+                </span>
+              {% else %}
+                <button class="pill pill--muted"
+                  style="border:none;cursor:pointer;background:var(--c-bg);color:var(--c-text-mute)"
+                  onclick="abrirModal('{{ item.nome|escapejs }}', '{{ item.sku|escapejs }}')">
+                  + Mapear
+                </button>
+              {% endif %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+{% endif %}
+
+
+<!-- ================================================================
+     MODAL — Cadastrar / Editar produto
+     ================================================================ -->
+<div id="modal-produto" class="modal-backdrop" style="display:none" onclick="fecharModal(event)">
+  <div class="modal" onclick="event.stopPropagation()">
+
+    <header class="modal__head">
+      <div class="modal__title-row">
+        <svg width="28" height="28" viewBox="0 0 40 40" style="flex-shrink:0">
+          <circle cx="20" cy="20" r="18" fill="none" stroke="var(--c-primary)" stroke-width="2"/>
+          <circle cx="20" cy="20" r="13" fill="none" stroke="var(--c-primary)" stroke-width="1.5"/>
+          <circle cx="20" cy="20" r="7" fill="var(--c-accent)"/>
+          <circle cx="20" cy="20" r="2.5" fill="var(--c-bg)"/>
+        </svg>
+        <div>
+          <div class="modal__title" id="modal-titulo">Cadastrar produto</div>
+          <div class="modal__sub muted">Catálogo fiscal — dados usados na NF-e</div>
+        </div>
+      </div>
+      <button class="modal__close" onclick="fecharModal()">✕</button>
+    </header>
+
+    <div class="modal__body">
+      <div id="modal-erro" class="alert alert--danger" style="display:none"></div>
+      <div id="modal-ok" class="alert alert--success" style="display:none"></div>
+
+      <form id="form-produto" onsubmit="salvarProduto(event)">
+        <input type="hidden" id="produto-id" value="">
+
+        <div class="field">
+          <label for="f-nome">Nome do produto</label>
+          <input type="text" id="f-nome" name="nome" placeholder="Ex: Cartucho Mega Drive — Sonic 2" required>
+          <span class="field-erro" id="e-nome" style="font-size:11.5px;color:var(--c-danger);display:none"></span>
+        </div>
+
+        <div class="field-row" style="grid-template-columns:1fr 1fr">
+          <div class="field">
+            <label for="f-preco">Preço (R$)</label>
+            <input type="text" id="f-preco" name="preco" placeholder="189,90" inputmode="decimal">
+            <span class="field-erro" id="e-preco" style="font-size:11.5px;color:var(--c-danger);display:none"></span>
+          </div>
+          <div class="field">
+            <label for="f-sku">SKU Externo <span class="muted">(opcional)</span></label>
+            <input type="text" id="f-sku" name="sku_externo" placeholder="Ex: MD-SNC2">
+          </div>
+        </div>
+
+        <div class="field-row" style="grid-template-columns:1fr 1fr 1fr">
+          <div class="field">
+            <label for="f-ncm">
+              NCM
+              <a href="https://www.siscomex.gov.br/tabela-ncm/" target="_blank"
+                 style="font-size:10px;color:var(--c-info);margin-left:4px">consultar ↗</a>
+            </label>
+            <input type="text" id="f-ncm" name="ncm" placeholder="95045000" maxlength="8"
+                   inputmode="numeric" pattern="\d{8}">
+            <span class="field-erro" id="e-ncm" style="font-size:11.5px;color:var(--c-danger);display:none"></span>
+          </div>
+          <div class="field">
+            <label for="f-cfop">CFOP</label>
+            <select id="f-cfop" name="cfop">
+              <option value="5102">5102 — Venda dentro do estado</option>
+              <option value="6102">6102 — Venda fora do estado</option>
+              <option value="5405">5405 — Venda ST dentro do estado</option>
+              <option value="6404">6404 — Venda ST fora do estado</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-csosn">CSOSN ICMS</label>
+            <select id="f-csosn" name="csosn_icms">
+              <option value="102">102 — Sem permissão de crédito</option>
+              <option value="400">400 — Não tributado pelo SN</option>
+              <option value="500">500 — ICMS cobrado anteriormente por ST</option>
+              <option value="900">900 — Outros</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="f-desc">Descrição <span class="muted">(opcional)</span></label>
+          <input type="text" id="f-desc" name="descricao" placeholder="Informações adicionais sobre o produto">
+        </div>
+
+        <div class="modal__actions">
+          <button type="button" class="btn btn--ghost" onclick="fecharModal()">Cancelar</button>
+          <button type="submit" class="btn btn--primary" id="btn-salvar">
+            Salvar produto
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+
+<script>
+const CRIAR_URL = "{% url 'produtos:criar' %}";
+const CSRF = "{{ csrf_token }}";
+
+function abrirModal(nomePreenchido = '', skuPreenchido = '') {
+  const modal = document.getElementById('modal-produto');
+  document.getElementById('modal-titulo').textContent = 'Cadastrar produto';
+  document.getElementById('produto-id').value = '';
+  document.getElementById('form-produto').reset();
+  limparErros();
+
+  if (nomePreenchido) document.getElementById('f-nome').value = nomePreenchido;
+  if (skuPreenchido) document.getElementById('f-sku').value = skuPreenchido;
+
+  modal.style.display = 'grid';
+  requestAnimationFrame(() => document.getElementById('f-nome').focus());
+}
+
+function abrirModalEditar(id, nome, sku, ncm, cfop, csosn, preco, descricao) {
+  const modal = document.getElementById('modal-produto');
+  document.getElementById('modal-titulo').textContent = 'Editar produto';
+  document.getElementById('produto-id').value = id;
+  document.getElementById('f-nome').value = nome;
+  document.getElementById('f-sku').value = sku;
+  document.getElementById('f-ncm').value = ncm;
+  document.getElementById('f-preco').value = preco;
+  document.getElementById('f-desc').value = descricao;
+  document.getElementById('f-cfop').value = cfop;
+  document.getElementById('f-csosn').value = csosn;
+  limparErros();
+
+  modal.style.display = 'grid';
+}
+
+function fecharModal(e) {
+  if (e && e.target !== document.getElementById('modal-produto')) return;
+  document.getElementById('modal-produto').style.display = 'none';
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') document.getElementById('modal-produto').style.display = 'none';
+});
+
+function limparErros() {
+  document.querySelectorAll('.field-erro').forEach(el => { el.style.display = 'none'; el.textContent = ''; });
+  document.getElementById('modal-erro').style.display = 'none';
+  document.getElementById('modal-ok').style.display = 'none';
+}
+
+function mostrarErros(erros) {
+  const campos = { nome: 'e-nome', ncm: 'e-ncm', preco: 'e-preco' };
+  let generico = [];
+  for (const [campo, msg] of Object.entries(erros)) {
+    const el = document.getElementById(campos[campo]);
+    if (el) { el.textContent = msg; el.style.display = 'block'; }
+    else generico.push(msg);
+  }
+  if (generico.length) {
+    const el = document.getElementById('modal-erro');
+    el.textContent = generico.join(' | ');
+    el.style.display = 'block';
+  }
+}
+
+async function salvarProduto(e) {
+  e.preventDefault();
+  limparErros();
+
+  const btn = document.getElementById('btn-salvar');
+  btn.disabled = true;
+  btn.textContent = 'Salvando…';
+
+  const form = document.getElementById('form-produto');
+  const data = new FormData(form);
+  data.append('csrfmiddlewaretoken', CSRF);
+
+  try {
+    const resp = await fetch(CRIAR_URL, { method: 'POST', body: data });
+    const json = await resp.json();
+
+    if (json.ok) {
+      const ok = document.getElementById('modal-ok');
+      ok.textContent = `"${json.nome}" cadastrado com sucesso!`;
+      ok.style.display = 'block';
+      setTimeout(() => { location.reload(); }, 900);
+    } else {
+      mostrarErros(json.erros || {});
+    }
+  } catch (err) {
+    document.getElementById('modal-erro').textContent = 'Erro de conexão. Tente novamente.';
+    document.getElementById('modal-erro').style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Salvar produto';
+  }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,207 @@
+{% extends 'base.html' %}
+
+{% block title %}Notas Fiscais — Capitaine{% endblock %}
+{% block page_title %}Notas Fiscais{% endblock %}
+{% block nav_nfe %}nav__item--active{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Notas Fiscais</h1>
+    <p class="page-sub">
+      {{ contagem.total }} emitida{{ contagem.total|pluralize }} —
+      <span style="color:var(--c-ok)">{{ contagem.autorizada }} autorizada{{ contagem.autorizada|pluralize }}</span> ·
+      <span style="color:var(--c-danger)">{{ contagem.rejeitada }} rejeitada{{ contagem.rejeitada|pluralize }}</span>
+      {% if contagem.pendente %} · {{ contagem.pendente }} pendente{{ contagem.pendente|pluralize }}{% endif %}
+    </p>
+  </div>
+  <button type="button" onclick="abrirModalEmitir()" class="btn btn--primary">
+    <span>＋</span> Emitir NF-e
+  </button>
+</div>
+
+<!-- Filtros -->
+<div style="margin-bottom:20px;display:flex;align-items:center;gap:16px">
+  <div class="seg">
+    <a href="{% url 'fiscal:lista' %}"
+       class="seg__item {% if not status_filtro %}seg__item--active{% endif %}">
+      Todas <span class="seg__count" style="background:var(--c-primary)">{{ contagem.total }}</span>
+    </a>
+    <a href="{% url 'fiscal:lista' %}?status=autorizada"
+       class="seg__item {% if status_filtro == 'autorizada' %}seg__item--active{% endif %}">
+      Autorizadas
+    </a>
+    <a href="{% url 'fiscal:lista' %}?status=rejeitada"
+       class="seg__item {% if status_filtro == 'rejeitada' %}seg__item--active{% endif %}">
+      Rejeitadas
+    </a>
+    <a href="{% url 'fiscal:lista' %}?status=pendente"
+       class="seg__item {% if status_filtro == 'pendente' %}seg__item--active{% endif %}">
+      Pendentes
+    </a>
+    <a href="{% url 'fiscal:lista' %}?status=cancelada"
+       class="seg__item {% if status_filtro == 'cancelada' %}seg__item--active{% endif %}">
+      Canceladas{% if contagem.cancelada %} <span class="seg__count" style="background:var(--c-text-mute)">{{ contagem.cancelada }}</span>{% endif %}
+    </a>
+  </div>
+  <a href="{% url 'fiscal:inutilizar' %}"
+     style="font-size:12px;color:var(--c-text-mute);text-decoration:none;margin-left:auto"
+     onmouseover="this.style.color='var(--c-primary)'"
+     onmouseout="this.style.color='var(--c-text-mute)'">
+    Inutilizar numeração →
+  </a>
+</div>
+
+{% if not notas %}
+  <div class="panel" style="padding:40px;text-align:center;color:var(--c-text-mute)">
+    Nenhuma nota fiscal encontrada.
+    <button type="button" onclick="abrirModalEmitir()" style="background:none;border:0;color:var(--c-primary);font-weight:600;cursor:pointer;padding:0;font:inherit">Emitir agora →</button>
+  </div>
+{% else %}
+  <div class="panel">
+    <div class="table">
+      <div class="table__head" style="grid-template-columns:0.6fr 2fr 1fr 1.5fr 0.8fr 0.6fr 1.1fr">
+        <div>Nº</div>
+        <div>Produto</div>
+        <div>Status</div>
+        <div>Chave (parcial)</div>
+        <div>Protocolo</div>
+        <div>Data</div>
+        <div class="ta-r">Ações</div>
+      </div>
+
+      {% for nota in notas %}
+        <div class="table__row" style="grid-template-columns:0.6fr 2fr 1fr 1.5fr 0.8fr 0.6fr 1.1fr">
+
+          <div class="mono" style="font-weight:600;color:var(--c-primary)">
+            {{ nota.numero|stringformat:"06d" }}
+          </div>
+
+          <div class="cell-produto">{{ nota.produto.nome }}</div>
+
+          <div>
+            {% if nota.status == "autorizada" %}
+              <span class="pill pill--ok">Autorizada</span>
+            {% elif nota.status == "rejeitada" %}
+              <span class="pill pill--danger">Rejeitada</span>
+            {% elif nota.status == "cancelada" %}
+              <span class="pill pill--muted" style="text-decoration:line-through">Cancelada</span>
+            {% else %}
+              <span class="pill pill--muted">Pendente</span>
+            {% endif %}
+          </div>
+
+          <div class="mono muted" style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
+               title="{{ nota.chave_acesso }}">
+            {% if nota.chave_acesso %}
+              {{ nota.chave_acesso|slice:":22" }}…
+            {% else %}—{% endif %}
+          </div>
+
+          <div class="mono" style="font-size:12px">
+            {{ nota.protocolo|default:"—" }}
+          </div>
+
+          <div class="muted" style="font-size:12px">
+            {{ nota.data_criacao|date:"d/m H:i" }}
+          </div>
+
+          <div class="ta-r" style="display:flex;gap:6px;justify-content:flex-end;align-items:center;flex-wrap:wrap">
+            {% if nota.danfe_pdf %}
+              <a href="{{ nota.danfe_pdf.url }}" download class="btn btn--mini btn--accent">↓ PDF</a>
+            {% endif %}
+            {% if nota.pode_cancelar %}
+              <button type="button" class="btn btn--mini"
+                      onclick="abrirCancelarModal({{ nota.pk }}, '{{ nota.numero|stringformat:"06d" }}')"
+                      style="border-color:var(--c-danger);color:var(--c-danger)">
+                ✕ Cancelar
+              </button>
+            {% endif %}
+            {% if not nota.danfe_pdf and not nota.pode_cancelar %}
+              <span class="muted" style="font-size:11px">
+                {% if nota.status == "autorizada" %}sem PDF{% else %}—{% endif %}
+              </span>
+            {% endif %}
+          </div>
+        </div>
+
+        {% if nota.status == "rejeitada" and nota.mensagem %}
+          <div style="padding:6px 20px 10px;background:rgba(200,16,46,0.04);font-size:12px;color:var(--c-danger);border-bottom:1px solid var(--c-border)">
+            ✕ {{ nota.mensagem }}
+          </div>
+        {% endif %}
+
+        {% if nota.status == "cancelada" and nota.motivo_cancelamento %}
+          <div style="padding:6px 20px 10px;background:var(--c-bg-2);font-size:12px;color:var(--c-text-mute);border-bottom:1px solid var(--c-border)">
+            ⊘ Cancelada {{ nota.data_cancelamento|date:"d/m H:i" }}
+            {% if nota.protocolo_cancelamento %} · prot. {{ nota.protocolo_cancelamento }}{% endif %}
+            <div style="margin-top:2px">{{ nota.motivo_cancelamento }}</div>
+          </div>
+        {% endif %}
+
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}
+
+<!-- Modal: Cancelar NF-e -->
+<div id="modal-cancelar" class="modal-backdrop" style="display:none" onclick="fecharCancelarModal(event)">
+  <div class="modal" onclick="event.stopPropagation()">
+    <header class="modal__head">
+      <div class="modal__title-row">
+        <div>
+          <div class="modal__title">Cancelar NF-e <span id="cm-numero" class="mono"></span></div>
+          <div class="modal__sub muted">Esta ação envia evento de cancelamento à SEFAZ e não pode ser desfeita.</div>
+        </div>
+      </div>
+      <button class="modal__close" type="button" onclick="fecharCancelarModal()">✕</button>
+    </header>
+    <div class="modal__body">
+      <form method="post" id="form-cancelar" action="">
+        {% csrf_token %}
+        <div class="field">
+          <label for="cm_just">Justificativa <span class="muted" style="font-weight:400">(15-255 caracteres)</span></label>
+          <textarea name="justificativa" id="cm_just" rows="4" required minlength="15" maxlength="255"
+                    placeholder="Ex.: Erro na descrição do produto que requer reemissão"></textarea>
+          <div class="muted" style="font-size:11px;margin-top:4px">
+            <span id="cm_count">0</span>/255 — mínimo 15 caracteres (exigência SEFAZ).
+          </div>
+        </div>
+        <div class="modal__actions">
+          <button type="button" class="btn btn--ghost" onclick="fecharCancelarModal()">Manter NF-e</button>
+          <button type="submit" class="btn btn--primary" id="cm_btn"
+                  style="background:var(--c-danger);border-color:var(--c-danger)">
+            ✕ Confirmar cancelamento
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  function abrirCancelarModal(pk, numero) {
+    document.getElementById('cm-numero').textContent = numero;
+    document.getElementById('form-cancelar').action = `/fiscal/${pk}/cancelar/`;
+    document.getElementById('cm_just').value = '';
+    document.getElementById('cm_count').textContent = '0';
+    document.getElementById('modal-cancelar').style.display = 'grid';
+    setTimeout(() => document.getElementById('cm_just').focus(), 50);
+  }
+  function fecharCancelarModal(e) {
+    if (e && e.target !== document.getElementById('modal-cancelar')) return;
+    document.getElementById('modal-cancelar').style.display = 'none';
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') document.getElementById('modal-cancelar').style.display = 'none';
+  });
+  document.getElementById('cm_just').addEventListener('input', e => {
+    document.getElementById('cm_count').textContent = e.target.value.length;
+  });
+  document.getElementById('form-cancelar').addEventListener('submit', e => {
+    const btn = document.getElementById('cm_btn');
+    btn.textContent = 'Cancelando…';
+    btn.disabled = true;
+  });
+</script>
+{% endblock %}

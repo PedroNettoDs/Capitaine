@@ -1,0 +1,355 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Capitaine ERP{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'style.css' %}">
+  <script>
+    (function() {
+      try {
+        var t = localStorage.getItem('capitaine-theme');
+        if (!t) t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <div class="app">
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <svg width="36" height="36" viewBox="0 0 40 40" style="flex-shrink:0">
+          <circle cx="20" cy="20" r="18" fill="none" stroke="var(--c-primary)" stroke-width="2"/>
+          <circle cx="20" cy="20" r="13" fill="none" stroke="var(--c-primary)" stroke-width="1.5"/>
+          <circle cx="20" cy="20" r="7" fill="var(--c-accent)"/>
+          <circle cx="20" cy="20" r="2.5" fill="var(--c-bg)"/>
+        </svg>
+        <div>
+          <div class="brand__name">CAPITAINE</div>
+          <div class="brand__sub">ERP · NF-e local</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <a href="{% url 'integracoes:dashboard' %}" class="nav__item {% block nav_pedidos %}{% endblock %}">
+          <span class="nav__icon">◰</span>
+          <span class="nav__label">Pedidos</span>
+        </a>
+        <a href="{% url 'fiscal:lista' %}" class="nav__item {% block nav_nfe %}{% endblock %}">
+          <span class="nav__icon">▤</span>
+          <span class="nav__label">Notas Fiscais</span>
+        </a>
+        <a href="{% url 'produtos:lista' %}" class="nav__item {% block nav_produtos %}{% endblock %}">
+          <span class="nav__icon">◍</span>
+          <span class="nav__label">Produtos</span>
+        </a>
+        <a href="/admin/" class="nav__item">
+          <span class="nav__icon">▦</span>
+          <span class="nav__label">Admin</span>
+        </a>
+      </nav>
+
+      <div class="sidebar__foot">
+        <div class="sefaz-card">
+          <div class="sefaz-card__row">
+            <span class="status-dot status-dot--ok"></span>
+            <span class="sefaz-card__label">SEFAZ-SP</span>
+          </div>
+          <div class="sefaz-card__sub">Sistema ativo · roda 100% local</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main">
+
+      <!-- Topbar -->
+      <header class="topbar">
+        <div class="topbar__crumbs">
+          <span class="topbar__crumb topbar__crumb--muted">Capitaine</span>
+          <span class="topbar__sep">/</span>
+          <span class="topbar__crumb">{% block page_title %}{% endblock %}</span>
+        </div>
+        <div></div>
+        <div class="topbar__actions">
+          <button type="button" class="theme-toggle" id="themeToggle" aria-label="Alternar tema">
+            <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+            </svg>
+            <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+            </svg>
+          </button>
+          <button type="button" class="btn btn--primary" onclick="abrirModalEmitir()">
+            <span>＋</span><span>Emitir NF-e</span>
+          </button>
+        </div>
+      </header>
+
+      {% if messages %}
+        <div style="margin-bottom:20px">
+          {% for message in messages %}
+            <div class="alert alert--{% if message.tags %}{{ message.tags }}{% else %}info{% endif %}">
+              {{ message }}
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      {% block content %}{% endblock %}
+
+      <footer class="foot" style="margin-top:auto">
+        <span>Capitaine ERP · v0.1.0 · roda 100% local</span>
+        <span>SQLite · PyNFe 0.6.5 · Django 5.1</span>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Modal global: Emitir NF-e -->
+  <div id="modal-emitir" class="modal-backdrop" style="display:none" onclick="fecharModalEmitir(event)">
+    <div class="modal" onclick="event.stopPropagation()">
+      <header class="modal__head">
+        <div class="modal__title-row">
+          <div>
+            <div class="modal__title">Nova NF-e</div>
+            <div class="modal__sub muted">Modelo 55 · Simples Nacional</div>
+          </div>
+        </div>
+        <button class="modal__close" type="button" onclick="fecharModalEmitir()">✕</button>
+      </header>
+
+      <div class="modal__body">
+        <form method="post" action="{% url 'fiscal:emitir' %}" id="form-emitir-modal">
+          {% csrf_token %}
+          <input type="hidden" name="modo" id="me_modo" value="avulso">
+          <input type="hidden" name="modelo" id="me_modelo" value="55">
+
+          <div class="seg" role="tablist" style="margin-bottom:14px">
+            <button type="button" class="seg__item seg__item--active" data-modelo="55">NF-e (B2B)</button>
+            <button type="button" class="seg__item" data-modelo="65">NFC-e (B2C)</button>
+          </div>
+
+          <div id="me-cpf" class="field" style="display:none">
+            <label for="me_cpf">CPF do consumidor (opcional)</label>
+            <input type="text" name="cpf_destinatario" id="me_cpf" maxlength="14"
+                   placeholder="Deixe vazio para anônimo">
+          </div>
+
+          <div class="seg" role="tablist" style="margin-bottom:18px">
+            <button type="button" class="seg__item seg__item--active" data-modo="avulso">Produto avulso</button>
+            <button type="button" class="seg__item" data-modo="catalogo">Do catálogo</button>
+          </div>
+
+          <div id="me-bloco-avulso">
+            <div class="field">
+              <label for="me_nome">Nome do produto</label>
+              <input type="text" name="nome" id="me_nome" required maxlength="500"
+                     placeholder="Ex.: Camiseta básica preta P">
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label for="me_ncm">NCM</label>
+                <input type="text" name="ncm" id="me_ncm" maxlength="8" pattern="\d{8}"
+                       placeholder="00000000">
+              </div>
+              <div class="field">
+                <label for="me_cfop">CFOP</label>
+                <input type="text" name="cfop" id="me_cfop" value="5102" maxlength="4" pattern="\d{4}">
+              </div>
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label for="me_csosn">CSOSN</label>
+                <input type="text" name="csosn_icms" id="me_csosn" value="102" maxlength="3">
+              </div>
+              <div class="field">
+                <label for="me_preco">Preço unitário (R$)</label>
+                <input type="text" name="preco" id="me_preco" required
+                       placeholder="0,00" oninput="meAtualizarTotais()">
+              </div>
+              <div class="field">
+                <label for="me_qtd_a">Quantidade</label>
+                <input type="number" name="quantidade" id="me_qtd_a"
+                       value="1" min="1" step="0.01" required oninput="meAtualizarTotais()">
+              </div>
+            </div>
+          </div>
+
+          <div id="me-bloco-catalogo" style="display:none">
+            <div class="field">
+              <label for="me_produto">Produto</label>
+              <select name="produto" id="me_produto" onchange="meAtualizarTotais()">
+                <option value="">— Carregando… —</option>
+              </select>
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label for="me_qtd_c">Quantidade</label>
+                <input type="number" name="quantidade" id="me_qtd_c"
+                       value="1" min="1" step="0.01" oninput="meAtualizarTotais()">
+              </div>
+              <div class="field">
+                <label>CFOP</label>
+                <input id="me_view_cfop" value="—" readonly class="readonly">
+              </div>
+              <div class="field">
+                <label>NCM</label>
+                <input id="me_view_ncm" value="—" readonly class="readonly">
+              </div>
+            </div>
+          </div>
+
+          <div class="modal__totais" id="me_totais" style="display:none">
+            <div class="modal__total-row">
+              <span class="muted">Valor unitário</span>
+              <span class="mono" id="me_tot_unit">—</span>
+            </div>
+            <div class="modal__total-row">
+              <span class="muted">Quantidade</span>
+              <span class="mono" id="me_tot_qtd">—</span>
+            </div>
+            <div class="modal__total-row modal__total-row--big">
+              <span>Total</span>
+              <span class="mono" id="me_tot_total">—</span>
+            </div>
+          </div>
+
+          <div class="modal__actions">
+            <button type="button" class="btn btn--ghost" onclick="fecharModalEmitir()">Cancelar</button>
+            <button type="submit" class="btn btn--primary" id="me_btn_submit">
+              <span>＋</span> Emitir NF-e
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function() {
+      var btn = document.getElementById('themeToggle');
+      if (!btn) return;
+      btn.addEventListener('click', function() {
+        var cur = document.documentElement.getAttribute('data-theme') || 'light';
+        var next = cur === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        try { localStorage.setItem('capitaine-theme', next); } catch (e) {}
+      });
+    })();
+  </script>
+
+  <script>
+    let meCatalogoCarregado = false;
+
+    function abrirModalEmitir() {
+      document.getElementById('modal-emitir').style.display = 'grid';
+    }
+    function fecharModalEmitir(e) {
+      if (e && e.target !== document.getElementById('modal-emitir')) return;
+      document.getElementById('modal-emitir').style.display = 'none';
+    }
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') document.getElementById('modal-emitir').style.display = 'none';
+    });
+
+    function meFmt(v) {
+      return "R$ " + (isFinite(v) ? v : 0).toFixed(2).replace(".", ",");
+    }
+    function meParsePreco(s) {
+      if (!s) return 0;
+      return parseFloat(String(s).replace(/\./g, "").replace(",", ".")) || 0;
+    }
+    function meAtualizarTotais() {
+      const modo = document.getElementById('me_modo').value;
+      let preco = 0, qtd = 0;
+      if (modo === 'avulso') {
+        preco = meParsePreco(document.getElementById('me_preco').value);
+        qtd = parseFloat(document.getElementById('me_qtd_a').value) || 0;
+      } else {
+        const sel = document.getElementById('me_produto');
+        const opt = sel.options[sel.selectedIndex];
+        if (!sel.value) {
+          document.getElementById('me_totais').style.display = 'none';
+          document.getElementById('me_view_cfop').value = '—';
+          document.getElementById('me_view_ncm').value = '—';
+          return;
+        }
+        preco = parseFloat(opt.dataset.preco) || 0;
+        qtd = parseFloat(document.getElementById('me_qtd_c').value) || 0;
+        document.getElementById('me_view_cfop').value = opt.dataset.cfop;
+        document.getElementById('me_view_ncm').value = opt.dataset.ncm;
+      }
+      if (!preco || !qtd) {
+        document.getElementById('me_totais').style.display = 'none';
+        return;
+      }
+      document.getElementById('me_tot_unit').textContent = meFmt(preco);
+      document.getElementById('me_tot_qtd').textContent = qtd;
+      document.getElementById('me_tot_total').textContent = meFmt(preco * qtd);
+      document.getElementById('me_totais').style.display = 'block';
+    }
+
+    async function meCarregarCatalogo() {
+      if (meCatalogoCarregado) return;
+      const sel = document.getElementById('me_produto');
+      try {
+        const r = await fetch('{% url "produtos:json" %}');
+        const data = await r.json();
+        sel.innerHTML = '<option value="">— Selecione —</option>' +
+          data.produtos.map(p =>
+            `<option value="${p.id}" data-preco="${p.preco}" data-ncm="${p.ncm}" data-cfop="${p.cfop}">${p.nome} — R$ ${p.preco}</option>`
+          ).join('');
+        meCatalogoCarregado = true;
+      } catch (e) {
+        sel.innerHTML = '<option value="">Erro ao carregar</option>';
+      }
+    }
+
+    document.querySelectorAll('#modal-emitir .seg__item[data-modo]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const modo = btn.dataset.modo;
+        document.getElementById('me_modo').value = modo;
+        document.querySelectorAll('#modal-emitir .seg__item[data-modo]').forEach(b =>
+          b.classList.toggle('seg__item--active', b === btn));
+        document.getElementById('me-bloco-avulso').style.display = modo === 'avulso' ? 'block' : 'none';
+        document.getElementById('me-bloco-catalogo').style.display = modo === 'catalogo' ? 'block' : 'none';
+
+        document.getElementById('me_nome').required = (modo === 'avulso');
+        document.getElementById('me_preco').required = (modo === 'avulso');
+        document.getElementById('me_qtd_a').required = (modo === 'avulso');
+        document.getElementById('me_produto').required = (modo === 'catalogo');
+
+        if (modo === 'catalogo') meCarregarCatalogo();
+        meAtualizarTotais();
+      });
+    });
+
+    document.querySelectorAll('#modal-emitir .seg__item[data-modelo]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const modelo = btn.dataset.modelo;
+        document.getElementById('me_modelo').value = modelo;
+        document.querySelectorAll('#modal-emitir .seg__item[data-modelo]').forEach(b =>
+          b.classList.toggle('seg__item--active', b === btn));
+        document.getElementById('me-cpf').style.display = modelo === '65' ? 'block' : 'none';
+      });
+    });
+
+    document.getElementById('form-emitir-modal').addEventListener('submit', function() {
+      const btn = document.getElementById('me_btn_submit');
+      btn.textContent = 'Emitindo…';
+      btn.disabled = true;
+    });
+  </script>
+</body>
+</html>
